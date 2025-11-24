@@ -110,6 +110,7 @@ docker run --rm=true $DOCKER_INTERACTIVE_RUN \
   -w "${DOCKER_HOME_DIR}/hadoop" \
   -v "${HOME}/.m2:${DOCKER_HOME_DIR}/.m2${V_OPTS:-}" \
   -v "${HOME}/.gnupg:${DOCKER_HOME_DIR}/.gnupg${V_OPTS:-}" \
+  -p 4200:4200 \
   -u "${USER_ID}" \
   --name "hadoop-build${OS_PLATFORM_SUFFIX}" \
   "hadoop-build${OS_PLATFORM_SUFFIX}-${USER_ID}" "$@"
