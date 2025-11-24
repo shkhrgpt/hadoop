@@ -17,42 +17,14 @@
  */
 
 import Ember from 'ember';
-import AbstractRoute from '../abstract';
 
-export default AbstractRoute.extend({
-  model(param, transition) {
-    const { app_id } = this.paramsFor('yarn-app');
-    const { service } = param;
-    transition.send('updateBreadcrumbs', app_id, service, [{text: "Configurations & Metrics"}]);
-    return Ember.RSVP.hash({
-      appId: app_id,
-      serviceName: service,
-
-      configs: this.store.queryRecord('yarn-service-info', {appId: app_id}).then(function(info) {
-        if (info && info.get('configs')) {
-          return info.get('configs');
-        }
-        return [];
-      }, function() {
-        return [];
-      }),
-
-      metrics: this.store.queryRecord('yarn-service-info', {appId: app_id}).then(function(info) {
-        if (info && info.get('metrics')) {
-          return info.get('metrics');
-        }
-        return null;
-      }, function() {
-        return null;
-      })
+export default Ember.Route.extend({
+  model: function() {
+    var app = this.modelFor('yarn-app');
+    var appID = app.get('id');
+    return this.store.queryRecord('yarn-app', {
+      appId: appID,
+      type: 'configs'
     });
-  },
-
-  refresh() {
-    window.location.reload();
-  },
-
-  unloadAll() {
-    this.store.unloadAll('yarn-service-info');
   }
 });

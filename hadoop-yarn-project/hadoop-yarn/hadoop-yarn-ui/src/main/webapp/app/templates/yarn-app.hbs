@@ -151,6 +151,11 @@
                 {{#link-to 'yarn-app.configs' appId (query-params service=model.serviceName)}}Configurations &amp; Metrics{{/link-to}}
               {{/link-to}}
             {{/if}}
+            {{#if model.isTimelineV2}}
+              {{#link-to 'yarn-app.configs' tagName="li" class=(if (eq target.currentPath 'yarn-app.configs') "active")}}
+                {{#link-to 'yarn-app.configs' appId (query-params service=model.serviceName)}}Configs{{/link-to}}
+              {{/link-to}}
+            {{/if}}
             {{#link-to 'yarn-app.attempts' tagName="li" class=(if (eq target.currentPath 'yarn-app.attempts') "active")}}
               {{#link-to 'yarn-app.attempts' appId (query-params service=model.serviceName)}}Attempts List{{/link-to}}
             {{/link-to}}
