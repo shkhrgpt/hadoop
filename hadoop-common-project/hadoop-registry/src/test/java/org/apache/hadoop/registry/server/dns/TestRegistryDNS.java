@@ -637,7 +637,7 @@ public class TestRegistryDNS extends Assertions {
   @Test
   public void testExampleDotCom() throws Exception {
     Name name = Name.fromString("example.com.");
-    Record[] records = getRegistryDNS().getRecords(name, Type.SOA);
+    Record[] records = getRegistryDNS().getRecords(name, Type.SOA).answers;
     assertNotNull(records, "example.com exists:");
   }
 
@@ -699,8 +699,102 @@ public class TestRegistryDNS extends Assertions {
   @Timeout(value = 5)
   public void testUpstreamFault() throws Exception {
     Name name = Name.fromString("19.0.17.172.in-addr.arpa.");
-    Record[] recs = getRegistryDNS().getRecords(name, Type.CNAME);
+    Record[] recs = getRegistryDNS().getRecords(name, Type.CNAME).answers;
     assertNull(recs, "Record is not null");
+  }
+
+  @Test
+  public void testNODATA() throws Exception {
+    Name name = Name.fromString("example.com.");
+    RegistryDNS.RemoteAnswer ra = getRegistryDNS().getRecords(name,
+        Type.CNAME);
+    assertNull(ra.answers, "CNAME record for example.com. should be null.");
+    assertEquals(Rcode.NOERROR, ra.rcode,
+        "The result of DNS query for example.com. should be NOERROR.");
+  }
+
+  @Test
+  public void testCnameChain() throws Exception {
+    final Name cnameTarget2 = Name.fromString("test.cname.target2.");
+    final Name cnameTarget1 = Name.fromString("test.cname.target1.");
+    final Name cname = Name.fromString("test.cname.");
+    final InetAddress hostAddress = InetAddress.getByName("192.168.1.1");
+
+    final RegistryDNS registryDNS = new RegistryDNS("TestRegistry") {
+      @Override
+      protected RemoteAnswer getRecords(Name name, int type) {
+        // Main lookup for the A record of the initial CNAME
+        if (name.equals(cname) && type == Type.A) {
+          Record[] finalAnswers = {
+              new ARecord(cnameTarget2, DClass.IN, 3600, hostAddress)
+          };
+          Name[] aliases = {cname, cnameTarget1};
+          return new RemoteAnswer(finalAnswers, aliases, Rcode.NOERROR);
+        }
+        // Re-lookup for the first CNAME record
+        if (name.equals(cname) && type == Type.CNAME) {
+          return new RemoteAnswer(new Record[]{
+              new CNAMERecord(cname, DClass.IN, 3600, cnameTarget1)
+          }, null, Rcode.NOERROR);
+        }
+        // Re-lookup for the second CNAME record
+        if (name.equals(cnameTarget1) && type == Type.CNAME) {
+          return new RemoteAnswer(new Record[]{
+              new CNAMERecord(cnameTarget1, DClass.IN, 3600, cnameTarget2)
+          }, null, Rcode.NOERROR);
+        }
+        return new RemoteAnswer(null, null, Rcode.NXDOMAIN);
+      }
+    };
+    registryDNS.setDomainName(createConfiguration());
+    registryDNS.initializeZones(createConfiguration());
+
+    Record question = Record.newRecord(cname, Type.A, DClass.IN);
+    Message query = Message.newQuery(question);
+    byte[] responseBytes = registryDNS.generateReply(query, null);
+    Message response = new Message(responseBytes);
+
+    assertEquals(Rcode.NOERROR, response.getRcode(), "not successful");
+    List<Record> answers = response.getSection(Section.ANSWER);
+
+    assertEquals(3, answers.size(), "Expected 3 records in answer");
+
+    boolean hasA = false;
+    int cnameCount = 0;
+    for (Record rec : answers) {
+      if (rec.getType() == Type.A) {
+        hasA = true;
+      }
+      if (rec.getType() == Type.CNAME) {
+        cnameCount++;
+      }
+    }
+    assertTrue(hasA, "Should have at least one A record");
+    assertEquals(2, cnameCount, "Should have two CNAME records");
+  }
+
+  @Test
+  public void testBrokenCnameChain() throws Exception {
+    final Name cname = Name.fromString("test.cname.");
+
+    final RegistryDNS registryDNS = new RegistryDNS("TestRegistry") {
+      @Override
+      protected RemoteAnswer getRecords(Name name, int type) {
+        if (name.equals(cname) && type == Type.A) {
+          return new RemoteAnswer(null, null, Rcode.NXDOMAIN);
+        }
+        return new RemoteAnswer(null, null, Rcode.NXDOMAIN);
+      }
+    };
+    registryDNS.setDomainName(createConfiguration());
+    registryDNS.initializeZones(createConfiguration());
+
+    Record question = Record.newRecord(cname, Type.A, DClass.IN);
+    Message query = Message.newQuery(question);
+    byte[] responseBytes = registryDNS.generateReply(query, null);
+    Message response = new Message(responseBytes);
+
+    assertEquals(Rcode.NXDOMAIN, response.getRcode(), "successful");
   }
 
   public RegistryDNS getRegistryDNS() {
